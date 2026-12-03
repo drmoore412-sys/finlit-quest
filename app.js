@@ -1,6 +1,11 @@
 const WORLD = FinLitWorldLoader.loadWorld(window.FINLIT_WORLD,window.DEFI_TERMS);
 const learning=new FinLitLearning.LearningEngine({terms:WORLD.terms,storage:localStorage});
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+// Launch scope (owner decision 2026-12-03): the first release offers the main word game and Currency Rush only, on the
+// website and in the iOS app. Learning Academy, My Progress (the Credit learning dashboard) and the Learning Quests tab
+// are hidden, and any route into them goes to the welcome page. Their code, content and saved progress are untouched;
+// set FQ_LEARNING_OPEN to true to bring them back.
+const FQ_LEARNING_OPEN=false;
 const JOURNEY_SECTIONS=[
   {name:"Credit Foundations",evolution:"Restore the bank and build a foundation for your financial future."},
   {name:"Credit Cards",evolution:"Turn a quiet block into a confident, informed shopping district."},
@@ -33,7 +38,7 @@ const fqSession={get(){try{return JSON.parse(sessionStorage.getItem("finlitQuest
 // With unified levels the welcome page is the single navigation hub; the old hub (tabs + Play) is not part of the flow.
 const fqUnifiedHub=()=>!!(window.FinLitUnifiedUI&&window.FinLitUnifiedUI.isMounted&&window.FinLitUnifiedUI.isMounted());
 function showWelcome(){hideAllScreens();$("#app").classList.remove("journey-mode");$("#welcomeScreen").classList.remove("hidden");renderDailyReward();fqSession.set({screen:"welcome"});window.scrollTo(0,0)}
-function showJourneySection(mode){hideAllScreens();$("#app").classList.add("journey-mode");$("#worldSelectScreen").classList.remove("hidden");renderWorldJourneyMap(mode);renderDailyReward();window.FinLitMusic?.enterJourney();fqSession.set({screen:mode});window.scrollTo(0,0)}
+function showJourneySection(mode){if(mode==="learning"&&!FQ_LEARNING_OPEN){showWelcome();return}hideAllScreens();$("#app").classList.add("journey-mode");$("#worldSelectScreen").classList.remove("hidden");renderWorldJourneyMap(mode);renderDailyReward();window.FinLitMusic?.enterJourney();fqSession.set({screen:mode});window.scrollTo(0,0)}
 function showWorldSelect(){if(fqUnifiedHub()){showWelcome();return}showJourneySection("quest")}
 // Word Quests route into gameplay only when the governed world registry says
 // an approved runtime puzzle bank exists. Approved world identities without an
@@ -136,7 +141,7 @@ function renderWorldJourneyMap(mode){
     }
   });
 }
-function showDashboard(){fqSession.set({screen:"progress"});hideAllScreens();$("#dashboardScreen").classList.remove("hidden");$("#app").classList.add("journey-mode");updateDashboard();window.scrollTo(0,0)}
+function showDashboard(){if(!FQ_LEARNING_OPEN){showWelcome();return}fqSession.set({screen:"progress"});hideAllScreens();$("#dashboardScreen").classList.remove("hidden");$("#app").classList.add("journey-mode");updateDashboard();window.scrollTo(0,0)}
 function updateJourneyNodes(activeIndex){
   $$("#dashboardScreen .journey-node").forEach((node,index)=>{
     const status=index<activeIndex?"completed":index===activeIndex?"active":"locked";
@@ -182,6 +187,8 @@ $("#welcomeExploreWorlds").onclick=()=>leaveWelcome(openQuestFromWelcome);
 $("#welcomePlayChallenges").onclick=()=>leaveWelcome(()=>{if(fqUnifiedHub()){showJourneySection("games");return}showWorldSelect();window.openCurrencyRush?.({source:"bonus-games",stage:1})});
 $("#welcomeLearningAcademy").onclick=()=>leaveWelcome(()=>{if(fqUnifiedHub()){showJourneySection("learning");return}showWorldSelect();renderWorldJourneyMap("learning")});
 $("#welcomeMyProgress").onclick=()=>leaveWelcome(showDashboard);
+// Launch scope: hide the Learning entry points while FQ_LEARNING_OPEN (top of this file) is false.
+["#welcomeLearningAcademy","#welcomeMyProgress","#journeyTabLearning"].forEach(selector=>{const el=$(selector);if(el)el.hidden=!FQ_LEARNING_OPEN});
 $("#continentPreview").onclick=()=>toast("More financial regions unlock after their curriculum is approved");
 $("#dailyRewardClaim").onclick=claimDailyRewardFromUi;
 // Re-evaluate when the app returns to the foreground (e.g. after local midnight) so the card never shows a stale day.

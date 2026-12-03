@@ -200,3 +200,5 @@
 .journey-topbar,.wb-topbar{margin-top:env(safe-area-inset-top)}
 /* iOS app only (class set in src/mobile-polish.js): hide the three Bonus Arcade drafts, which are not bundled in the app. */
 .fq-native-app #journeyFinancialCityLink,.fq-native-app #journeyCityMapLink,.fq-native-app #journeyDefiTowerLink{display:none!important}
+/* Launch scope (app.js FQ_LEARNING_OPEN): the card and tab styles set display, so [hidden] needs an explicit rule. */
+#welcomeLearningAcademy[hidden],#welcomeMyProgress[hidden],#journeyTabLearning[hidden]{display:none!important}
