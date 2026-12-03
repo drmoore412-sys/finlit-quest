@@ -418,12 +418,13 @@ test("Word Quest and Currency Rush are not touched by the tower", () => {
   assert.doesNotMatch(read("app.js"), /FLQ_TOWER|defi-tower/);
 });
 
-test("the tower files ship in the web build and the iOS bundle", () => {
-  const build = read("scripts/build-www.sh");
-  assert.match(build, /defi-tower\.js/); assert.match(build, /defi-tower\.css/);
+// Owner decision 2026-12-03: the tower is an educational draft, served by the website only, not shipped in the iOS app.
+test("the tower files ship on the web but not in the iOS bundle", () => {
   ["defi-tower.js", "defi-tower.css", "financial-city.html"].forEach(f => {
-    assert.ok(fs.readFileSync(path.join(ROOT, f)).equals(fs.readFileSync(path.join(ROOT, "ios/App/App/public", f))), `${f} must match the iOS bundle copy`);
+    assert.ok(fs.existsSync(path.join(ROOT, f)), `${f} is still served by the website`);
+    assert.ok(!fs.existsSync(path.join(ROOT, "ios/App/App/public", f)), `${f} must not be in the iOS bundle`);
   });
+  assert.doesNotMatch(read("scripts/build-www.sh"), /^copy (defi-tower|financial-city)/m);
 });
 
 test("the map building is a framed crop of the approved illustration with a visited-floors row, not redrawn art", () => {
@@ -456,13 +457,12 @@ test("the full illustration is shown uncropped at its native aspect ratio, and t
   assert.match(T.view.toString() + fs.readFileSync(path.join(ROOT, "defi-tower.js"), "utf8"), /width='" \+ ART\.w/);
 });
 
-test("the owner-supplied DeFi Tower illustration is shown with alt text, a caption, and ships in web and iOS bundles", () => {
+test("the owner-supplied DeFi Tower illustration is shown with alt text and a caption on the web (not in the iOS app)", () => {
   ["assets/defi-tower/defi-tower-hero.jpg", "assets/defi-tower/defi-tower-thumb.jpg", "assets/defi-tower/defi-tower-map.jpg"].forEach(f => {
     const buf = fs.readFileSync(path.join(ROOT, f));
     assert.ok(buf.length > 20000 && buf.length < 1500000, `${f} should be a web-optimized JPEG`);
     assert.equal(buf[0], 0xff); assert.equal(buf[1], 0xd8);
-    assert.ok(buf.equals(fs.readFileSync(path.join(ROOT, "ios/App/App/public", f))), `${f} must match the iOS bundle copy`);
-    assert.match(read("scripts/build-www.sh"), new RegExp("copy " + f.replace(/[.\/]/g, "\\$&")));
+    assert.ok(!fs.existsSync(path.join(ROOT, "ios/App/App/public", f)), `${f} must not be in the iOS bundle`);
   });
   mounted();
   const v = T.view();
