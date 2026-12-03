@@ -27,14 +27,10 @@ copy privacy.html
 copy terms.html
 copy support.html
 
-# Standalone bonus game (own page, own saves; linked from Bonus Games)
-copy financial-city.html
-copy defi-tower.js
-copy defi-tower.css
-copy assets/financial-city/financial-city-approved.png
-copy assets/defi-tower/defi-tower-hero.jpg
-copy assets/defi-tower/defi-tower-thumb.jpg
-copy assets/defi-tower/defi-tower-map.jpg
+# Standalone bonus games (financial-city.html, defi-tower.*, assets/financial-city, assets/defi-tower) are
+# deliberately NOT bundled: they are educational drafts, and the owner approved (2026-12-03) shipping the iOS app
+# without them. Their Bonus Arcade cards are hidden in the app by src/mobile-polish.js + mobile-polish.css.
+# The website still serves them from the repo.
 
 # Stylesheets
 for f in design-tokens.css styles.css hints.css premium.css learning-engine.css micro-lessons.css journey.css workbook-engine.css word-game.css currency-rush.css mobile-polish.css onboarding.css unified-levels-dev.css; do

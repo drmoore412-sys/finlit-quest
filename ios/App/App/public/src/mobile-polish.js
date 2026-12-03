@@ -11,6 +11,10 @@
   const $=selector=>doc.querySelector(selector);
   const reducedMotion=()=>{try{return root.matchMedia("(prefers-reduced-motion: reduce)").matches}catch(_){return false}};
 
+  // iOS app (owner-approved 2026-12-03): the App Store build shows only finished games, so the three Bonus Arcade
+  // drafts are hidden there (mobile-polish.css) and not bundled (scripts/build-www.sh). The website is unchanged.
+  if(root.Capacitor||root.location.protocol==="capacitor:")doc.documentElement.classList.add("fq-native-app");
+
   // ---------- coin confetti ----------
   const RIBBONS=["#2ee6c8","#ffffff","#7ab8ff","#ffdc76"];
   let confettiTimer=null;

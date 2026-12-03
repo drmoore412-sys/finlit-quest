@@ -37,6 +37,9 @@ test("the entrance is decorative, DeFi has no pictured hotspot, and DeFi Tower r
   assert.match(page, /tw-enter-card" data-action="tower"/);
 });
 
-test("native bundling includes the approved Financial City image", () => {
-  assert.match(text("scripts/build-www.sh"), /copy assets\/financial-city\/financial-city-approved\.png/);
+// Owner decision 2026-12-03: the iOS app ships without the educational-draft bonus games; the website keeps them.
+test("the Financial City draft is web-only: not copied into the native bundle", () => {
+  assert.doesNotMatch(text("scripts/build-www.sh"), /^copy (financial-city\.html|assets\/financial-city\/)/m);
+  assert.ok(!fs.existsSync(path.join(ROOT, "ios/App/App/public/financial-city.html")));
+  assert.ok(!fs.existsSync(path.join(ROOT, "ios/App/App/public/assets/financial-city")));
 });
