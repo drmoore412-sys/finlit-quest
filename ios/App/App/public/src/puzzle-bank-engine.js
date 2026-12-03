@@ -377,6 +377,31 @@
     if(typeof word==="string"&&word&&!next.rewardedAnswers.includes(word))next.rewardedAnswers.push(word);
     return next;
   }
+  // In-progress board (tester BUG-002, owner-approved 2026-12-03). save.puzzleBoards[puzzleId] keeps what the player has done in a puzzle
+  // they have not finished yet, so reopening it (reload, another level and back) shows the board as they left it. It is a record of the
+  // board only: restoring it never pays a reward, spends or refunds a coin, or records mastery. It is deleted when the puzzle is completed.
+  const strings=value=>[...new Set((Array.isArray(value)?value:[]).filter(item=>typeof item==="string"&&item))];
+  const count=value=>Number.isFinite(value)&&value>0?Math.floor(value):0;
+  function puzzleBoardRecord(value){
+    const v=value&&typeof value==="object"&&!Array.isArray(value)?value:{};
+    return {found:strings(v.found),foundBonus:strings(v.foundBonus),hints:strings(v.hints),revealed:strings(v.revealed),coins:count(v.coins),xp:count(v.xp),savedAt:count(v.savedAt)||null};
+  }
+  function snapshotBoard(state,now=Date.now()){
+    return puzzleBoardRecord({found:[...(state.found||[])],foundBonus:[...(state.foundBonus||[])],hints:[...(state.hints||[])],revealed:[...(state.revealed||[])],coins:state.puzzleCoins,xp:state.puzzleXp,savedAt:now});
+  }
+  // Rebuild the board for the puzzle as it is now. Anything that no longer belongs to it (content changed) is dropped. A board with every
+  // answer already found is not restored: the puzzle then opens as a normal replay. Returns null when there is nothing to restore.
+  function restorableBoard(value,words,isBonus=()=>false){
+    if(!value||typeof value!=="object")return null;
+    const record=puzzleBoardRecord(value),answers=new Set(words||[]);
+    const found=record.found.filter(word=>answers.has(word));
+    if(answers.size&&found.length>=answers.size)return null;
+    const foundBonus=record.foundBonus.filter(word=>!answers.has(word)&&isBonus(word));
+    const hints=record.hints.filter(key=>{const match=/^([A-Z]+):(\d+)$/.exec(key);return Boolean(match&&answers.has(match[1])&&Number(match[2])<match[1].length)});
+    const revealed=record.revealed.filter(word=>answers.has(word));
+    if(!found.length&&!foundBonus.length&&!hints.length&&!revealed.length)return null;
+    return {found:new Set(found),foundBonus:new Set(foundBonus),hints:new Set(hints),revealed:new Set(revealed),coins:record.coins,xp:record.xp};
+  }
   function recordCanonicalCompletion(record,worldId,now=Date.now()){
     const next=canonicalPuzzleRecord(record);
     next.timesCompleted++;
@@ -416,5 +441,5 @@
     return levels;
   }
 
-  return {isAddedAnswer,puzzleId,buildOneCandidate,buildBank,anchorPuzzleId,toAnchorPuzzles,effectiveAnchorHistory,effectivePuzzleHistory,globalRewardHistory,selectPlaythrough,recordPlaythrough,wordReward,isExpandedPuzzle,isV3Puzzle,isFinancialCategory,answerPresentation,puzzleModel,completionLearningSummary,answerCategory,answerReward,canonicalPuzzleRecord,migrateCanonicalPuzzleProgress,canonicalAnswerReward,recordCanonicalAnswer,recordCanonicalCompletion,isTutorialLevel,hintCost,canAffordHint,puzzleProgress,puzzleLevels,hasPrefixConflict};
+  return {puzzleBoardRecord,snapshotBoard,restorableBoard,isAddedAnswer,puzzleId,buildOneCandidate,buildBank,anchorPuzzleId,toAnchorPuzzles,effectiveAnchorHistory,effectivePuzzleHistory,globalRewardHistory,selectPlaythrough,recordPlaythrough,wordReward,isExpandedPuzzle,isV3Puzzle,isFinancialCategory,answerPresentation,puzzleModel,completionLearningSummary,answerCategory,answerReward,canonicalPuzzleRecord,migrateCanonicalPuzzleProgress,canonicalAnswerReward,recordCanonicalAnswer,recordCanonicalCompletion,isTutorialLevel,hintCost,canAffordHint,puzzleProgress,puzzleLevels,hasPrefixConflict};
 });

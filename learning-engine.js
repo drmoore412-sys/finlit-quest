@@ -72,7 +72,12 @@
     if(!isPlainObject(value))return existingPlayerOnboarding();
     return {version:ONBOARDING_VERSION,tutorial:ONBOARDING_OUTCOMES.includes(value.tutorial)?value.tutorial:"existing-player",tips:seenMap(value.tips),explainers:seenMap(value.explainers,ONBOARDING_EXPLAINERS)};
   }
-  function createSave(now=new Date()){return {saveVersion:CURRENT_SAVE_VERSION,player:playerDefaults(),termProgress:{},objectiveProgress:{},scenarioProgress:{},libraryChallengeProgress:{},canonicalPuzzleProgress:{},worlds:{},settings:{theme:"light",reducedMotion:false,skipLessons:false},onboarding:newPlayerOnboarding(),updatedAt:iso(now)}}
+  // In-progress puzzle boards (tester BUG-002, 2026-12-03): additive like onboarding, so the save stays version 4. A save written before
+  // this field existed loads with no boards. Only object entries survive; the game validates each one against its puzzle when it opens.
+  function normalizePuzzleBoards(value){
+    const out={};if(isPlainObject(value))Object.keys(value).forEach(id=>{if(id&&isPlainObject(value[id]))out[id]=value[id]});return out;
+  }
+  function createSave(now=new Date()){return {saveVersion:CURRENT_SAVE_VERSION,player:playerDefaults(),termProgress:{},objectiveProgress:{},scenarioProgress:{},libraryChallengeProgress:{},canonicalPuzzleProgress:{},puzzleBoards:{},worlds:{},settings:{theme:"light",reducedMotion:false,skipLessons:false},onboarding:newPlayerOnboarding(),updatedAt:iso(now)}}
   function mergeProgress(value={}){
     const progress={...emptyProgress(),...value,puzzle:{...puzzleDefaults(),...(value.puzzle||{})},challenge:{...challengeDefaults(),...(value.challenge||{})},review:{...reviewDefaults(),...(value.review||{})}};
     if(value.timesSeen&&!progress.puzzle.timesSeen)progress.puzzle.timesSeen=value.timesSeen;
@@ -102,6 +107,7 @@
     Object.keys(save.termProgress).forEach(id=>save.termProgress[id]=mergeProgress(save.termProgress[id]));
     // Backwards-compatible migration: keep a valid stored onboarding record; a save without one predates the tutorial.
     save.onboarding=normalizeOnboarding(raw.onboarding);
+    save.puzzleBoards=normalizePuzzleBoards(raw.puzzleBoards);
     save.saveVersion=CURRENT_SAVE_VERSION;return save;
   }
   function safeJson(value,fallback){try{return JSON.parse(value||"")}catch(_){return fallback}}
@@ -335,5 +341,5 @@
     recordWorkbookAttempt(worldId,workbookId,{percent,passed,xpValue}){const p=this.workbookProgress(worldId,workbookId);p.attempts++;p.bestScorePercent=Math.max(p.bestScorePercent,percent);let xpGained=0;if(passed&&p.status!=="completed"){p.status="completed";p.dateCompleted=iso(this.now());xpGained=xpValue;p.xpAwarded=xpValue;this.save.player.xp+=xpValue;this.save.player.level=levelForXp(this.save.player.xp);this.unlockAchievements()}this.touchActivity();this.persist();return {progress:{...p},xpGained}}
     workbookWorldStats(worldId,workbookIds){const worlds=this.save.worlds[worldId]||{workbooks:{}};const records=workbookIds.map(id=>worlds.workbooks?.[id]).filter(Boolean);const completed=records.filter(r=>r.status==="completed").length;const xpEarned=records.reduce((sum,r)=>sum+(r.xpAwarded||0),0);return {worldId,totalWorkbooks:workbookIds.length,completed,completionPercent:workbookIds.length?Math.round(completed/workbookIds.length*100):0,xpEarned}}
   }
-  return {LearningEngine,LearningRepository,CURRENT_SAVE_VERSION,SAVE_KEY,ONBOARDING_TIPS,ONBOARDING_EXPLAINERS,newPlayerOnboarding,existingPlayerOnboarding,normalizeOnboarding,DEFAULT_MASTERY_CONFIG,DEFAULT_ECONOMY_CONFIG,buildEconomyConfig,XP_PER_LEVEL,levelForXp,xpIntoLevel,ACHIEVEMENTS,DAILY_LOGIN_SCHEDULE,localDayKey,calculateMastery,calculateStreak,createSave,emptyProgress,normalizeSave};
+  return {LearningEngine,LearningRepository,CURRENT_SAVE_VERSION,SAVE_KEY,ONBOARDING_TIPS,ONBOARDING_EXPLAINERS,normalizePuzzleBoards,newPlayerOnboarding,existingPlayerOnboarding,normalizeOnboarding,DEFAULT_MASTERY_CONFIG,DEFAULT_ECONOMY_CONFIG,buildEconomyConfig,XP_PER_LEVEL,levelForXp,xpIntoLevel,ACHIEVEMENTS,DAILY_LOGIN_SCHEDULE,localDayKey,calculateMastery,calculateStreak,createSave,emptyProgress,normalizeSave};
 });

@@ -99,6 +99,13 @@
     return bonusOf(word,options)!==null&&!targets.includes(word)&&targets.some(candidate=>candidate.startsWith(word)&&!found.has(candidate));
   }
 
+  // Tapped-word rule (tester BUG-001, owner-approved Option A, 2026-12-03). Every tapped selection is checked after the same fixed pause
+  // after its last letter, whatever it spells, so nothing about the puzzle (a valid word, a longer answer) can change the timing, text,
+  // colour or sound before the word is checked. The rule deliberately takes only the selected word, never the puzzle's answers.
+  // Selections shorter than the shortest answer (3 letters in all 61 released puzzles) are never checked automatically.
+  const TAP_EVALUATION_DELAY_MS=1000,TAP_EVALUATION_MIN_LETTERS=3;
+  function shouldEvaluateTap(word){return typeof word==="string"&&word.length>=TAP_EVALUATION_MIN_LETTERS}
+
   function shuffledOrder(tiles,shuffleFn){
     const source=[...(tiles||[])];
     if(source.length<2)return source;
@@ -229,5 +236,5 @@
     };
   }
 
-  return{GLOBAL_BONUS_WORDS,DEFAULT_MIN_LENGTH,bonusOf,canSpell,transitionSelection,wordFor,classifyWord,canSubmitTapWord,openBonusWords,isDeferredTarget,shouldSubmitOnRetap,shuffledOrder,positionsFor,targetsAlongSegment,GESTURE_DEFAULTS,closestApproach,segmentHits,tileAtPoint,createGesture};
+  return{GLOBAL_BONUS_WORDS,DEFAULT_MIN_LENGTH,TAP_EVALUATION_DELAY_MS,TAP_EVALUATION_MIN_LETTERS,shouldEvaluateTap,bonusOf,canSpell,transitionSelection,wordFor,classifyWord,canSubmitTapWord,openBonusWords,isDeferredTarget,shouldSubmitOnRetap,shuffledOrder,positionsFor,targetsAlongSegment,GESTURE_DEFAULTS,closestApproach,segmentHits,tileAtPoint,createGesture};
 });

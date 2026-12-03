@@ -127,7 +127,7 @@ const WG_LETTER_HINT_COST = 100;
 // (playerDefaults()'s coins = DEFAULT_ECONOMY_CONFIG.startingCoins), so the
 // two values can never drift apart.
 const WG_FULL_REVEAL_COST = FinLitLearning.DEFAULT_ECONOMY_CONFIG.fullRevealCost;
-let wgPointerDown = false, wgPointerId = null, wgRetapLast = false, wgGestureLetters = 0, wgPointerPoint = null, wgFeedbackTimer = null, wgTileSequence = 0;
+let wgPointerDown = false, wgPointerId = null, wgRetapLast = false, wgGestureLetters = 0, wgPointerPoint = null, wgFeedbackTimer = null, wgTileSequence = 0, wgTapTimer = null;
 
 function wgGovernedHintCost(isTutorialLevel, governedCost) {
   return typeof FinLitPuzzleBank.hintCost === "function"
@@ -240,6 +240,22 @@ function wgCanonicalRecord(puzzle = wgState.puzzle) {
   const records = learning.save.canonicalPuzzleProgress || (learning.save.canonicalPuzzleProgress = {});
   records[puzzle.id] = FinLitPuzzleBank.canonicalPuzzleRecord(records[puzzle.id]);
   return records[puzzle.id];
+}
+
+// In-progress board (tester BUG-002, owner-approved 2026-12-03). The board of an unfinished puzzle is saved as the player goes and put
+// back when the puzzle reopens. Restoring only sets the board: no reward, coin charge or refund, mastery or Daily Review entry happens.
+function wgBoards() { return learning.save.puzzleBoards || (learning.save.puzzleBoards = {}); }
+function wgSaveBoard() { if (wgState.puzzle) wgBoards()[wgState.puzzle.id] = FinLitPuzzleBank.snapshotBoard(wgState); }
+function wgClearBoard(id = wgState.puzzle && wgState.puzzle.id) { if (id) delete wgBoards()[id]; }
+function wgRestoreBoard() {
+  const id = wgState.puzzle && wgState.puzzle.id, saved = id ? wgBoards()[id] : null;
+  if (!saved) return false;
+  const isBonus = word => FinLitWheelInteraction.classifyWord(word, wgState.words, new Set(), wgWordOptions()).status === "bonus";
+  const board = FinLitPuzzleBank.restorableBoard(saved, wgState.words, isBonus);
+  if (!board) { wgClearBoard(id); return false; }
+  wgState.found = board.found; wgState.foundBonus = board.foundBonus; wgState.hints = board.hints; wgState.revealed = board.revealed;
+  wgState.puzzleCoins = board.coins; wgState.puzzleXp = board.xp;
+  return true;
 }
 
 function wgV3Bank(worldId) {
@@ -528,6 +544,8 @@ function wgRenderPuzzle() {
   wgState.completedBefore = wgCanonicalRecord(puzzle).timesCompleted > 0;
   wgState.completionSoundKind = "crossword";
   wgState.victoryShown = false;
+  wgState.lastFoundWord = null;
+  wgState.boardRestored = wgRestoreBoard();   // BUG-002: an unfinished puzzle reopens as the player left it
   $("#wgPuzzleTitle").textContent = wgState.unified ? `Level ${wgState.levelNumber}` : `Level ${wgState.levelNumber} · Game ${wgState.playthroughIndex + 1}`;
   wgRenderGrid();
   wgRenderWheel(shuffled(model.letters));
@@ -729,8 +747,18 @@ function wgBuildWordContext(puzzle, model) {
   const currency = window.FinLitCurrencyBonus ? FinLitCurrencyBonus.forPuzzle({ id: puzzle && puzzle.id, letters, requiredWords: model.words }) : null;
   return { wheelLetters: letters, vocabulary, minLength: FinLitUniversalVocabulary.MIN_LENGTH, currency };
 }
-function wgCanSubmitTapWord(word) {
-  return FinLitWheelInteraction.canSubmitTapWord(word, wgState.words, wgState.found, wgWordOptions());
+// Tapped words (tester BUG-001, owner-approved Option A, 2026-12-03): every tapped selection of 3+ letters is checked after the same
+// fixed pause after its last letter, whatever it spells, so the wheel never reveals whether a longer answer exists. Each new letter
+// restarts the pause (PAY can still become PAYMENT). Retapping the last letter, Submit and Enter still submit straight away.
+function wgCancelTapEvaluation() { clearTimeout(wgTapTimer); wgTapTimer = null; }
+function wgScheduleTapEvaluation() {
+  wgCancelTapEvaluation();
+  if (!FinLitWheelInteraction.shouldEvaluateTap(wgSelectedWord())) return;
+  const selection = wgState.selected.join("|");
+  wgTapTimer = setTimeout(() => {
+    wgTapTimer = null;
+    if (!wgPointerDown && wgState.selected.join("|") === selection) wgSubmitWord();
+  }, FinLitWheelInteraction.TAP_EVALUATION_DELAY_MS);
 }
 // ---- Letter-wheel input (shared engine: src/wheel-interaction.js createGesture) ----
 // Tile geometry is measured ONCE when a gesture starts and reused for every pointer sample, so tracing
@@ -767,6 +795,7 @@ function wgRequestPaint() {
 
 function wgBeginPointer(e) {
   if (e.button !== undefined && e.button !== 0) return;
+  wgCancelTapEvaluation();                // a finger on the wheel means the word is still being built
   if (wgPointerDown) wgResetPointer();   // a lost pointerup must never leave the wheel stuck
   wgGeo = wgMeasureWheel();
   const pressed = e.target.closest?.(".letter");
@@ -781,7 +810,7 @@ function wgBeginPointer(e) {
   const events = wgGesture.begin(point, wgGeo.targets, wgState.selected);
   e.preventDefault();
   wgPointerDown = true; wgPointerId = e.pointerId; wgGestureLetters = 0; wgPointerPoint = point;
-  // Pressing the tile that is already the last selection is a "confirm" tap (see FinLitWheelInteraction.shouldSubmitOnRetap).
+  // Pressing the tile that is already the last selection is a "confirm" tap: it submits the tapped word straight away.
   wgRetapLast = Boolean(startTile) && Boolean(lastId) && startTile.id === lastId;
   try { $("#wgWheel").setPointerCapture?.(e.pointerId); } catch (_) {}
   wgSyncGesture(events);
@@ -805,11 +834,8 @@ function wgFinishPointerSelection() {
   const shouldSubmit = wgState.selected.length > 1 && wgGestureLetters > 1, retappedLast = wgRetapLast, touchedLetters = wgGestureLetters > 0;
   wgResetPointer();
   if (shouldSubmit) wgSubmitWord();
-  else if (!touchedLetters && !retappedLast) wgUpdateSelection();   // a press that never reached a letter must not submit an earlier tapped word
-  else {
-    const word = wgSelectedWord();
-    if (wgCanSubmitTapWord(word) || FinLitWheelInteraction.shouldSubmitOnRetap(retappedLast, word, wgState.words, wgState.found, wgWordOptions())) wgSubmitWord(); else wgUpdateSelection();
-  }
+  else if (retappedLast && !touchedLetters && FinLitWheelInteraction.shouldEvaluateTap(wgSelectedWord())) wgSubmitWord();   // confirm tap: submit now
+  else { wgUpdateSelection(); wgScheduleTapEvaluation(); }   // a tapped word (or a press that missed every letter) waits the same fixed pause
 }
 function wgRecoverPointer() {
   if (!wgPointerDown) return;
@@ -850,10 +876,9 @@ function wgUpdateSelection() {
   const word = wgSelectedWord();
   if (word) {
     clearTimeout(wgFeedbackTimer);
-    // While a finger is down (dragging) lifting off the last letter submits, so the retap hint only applies to tapped words.
-    const deferred = !wgPointerDown && FinLitWheelInteraction.isDeferredTarget(word, wgState.words, wgState.found, wgWordOptions());
-    $("#wgWordReadout").textContent = deferred ? `${word} — tap the last letter again to submit` : word;
-    $("#wgWordReadout").className = deferred ? "wg-word-readout building pending" : "wg-word-readout building";
+    // The readout shows only the letters: never anything that depends on the puzzle's answers (BUG-001).
+    $("#wgWordReadout").textContent = word;
+    $("#wgWordReadout").className = "wg-word-readout building";
   }
   $("#wgClearSelection").classList.toggle("is-visible", !!word);
   const submit = $("#wgSubmitSelection");
@@ -870,6 +895,7 @@ function wgUpdateSelection() {
   $("#wgTraceLine").setAttribute("points", value); $("#wgTraceShadow").setAttribute("points", value);
 }
 function wgClearSelection({preserveReadout = false} = {}) {
+  wgCancelTapEvaluation();
   wgState.selected = [];
   $$("#wgWheel .letter").forEach(b => { b.classList.remove("selected"); b.setAttribute("aria-pressed", "false"); });
   $("#wgTraceLine").setAttribute("points", ""); $("#wgTraceShadow").setAttribute("points", "");
@@ -894,6 +920,7 @@ function wgSubmitWord() {
   if (result.status === "bonus") {
     // Optional bonus word (e.g. DUE): zero coins, zero XP, not saved, not part of completion (wgState.found is untouched).
     wgState.foundBonus.add(word);
+    wgSaveBoard(); learning.persist();
     // The designated currency code is shown with its full currency name; it is recognised once, pays nothing extra and is never required.
     const isCurrency = result.kind === "currency";
     // Its own crossword squares fill, using the normal solved-word rendering (no reward path is touched).
@@ -924,6 +951,7 @@ function wgFoundWord(word) {
     if (reward.termId && !progress.rewardedFinancialTermIds.includes(reward.termId)) progress.rewardedFinancialTermIds.push(reward.termId);
   }
   learning.save.canonicalPuzzleProgress[wgState.puzzle.id] = FinLitPuzzleBank.recordCanonicalAnswer(canonical, word);
+  wgSaveBoard();
   window.FinLitOnboarding?.wordFound?.(word);
   if (reward.isNewSolve && (reward.coins > 0 || reward.xp > 0)) window.FinLitOnboarding?.rewardGranted?.();   // one-time coins & XP tip
   const newAchievements = learning.touchActivity();
@@ -947,6 +975,7 @@ function wgFoundWord(word) {
     const completedAt = Date.now();
     bankState.puzzleHistory = FinLitPuzzleBank.recordPlaythrough(bankState.puzzleHistory, [currentPuzzleId], completedAt);
     learning.save.canonicalPuzzleProgress[currentPuzzleId] = FinLitPuzzleBank.recordCanonicalCompletion(learning.save.canonicalPuzzleProgress[currentPuzzleId], wgState.worldId, completedAt);
+    wgClearBoard(); wgClearBoard(currentPuzzleId);   // a completed puzzle reopens as a fresh replay, as before
     learning.persist();
     window.FinLitUnifiedUI?.afterCompletion();
     wgState.completionSoundKind = wgCompletionSoundKind();
@@ -1261,6 +1290,7 @@ function wgHint() {
   if (index < 0) return toast("Every available letter is already revealed");
   if (cost && !learning.spendCoins(cost)) return toast("Not enough coins for a hint");
   wgState.hints.add(`${word}:${index}`);
+  wgSaveBoard(); learning.persist();
   wgRenderGrid();
   wgUpdateHeader();
   wgUpdateMission();
@@ -1276,6 +1306,7 @@ function wgRevealFull() {
   if (wgState.revealed.has(nextWord)) return toast("Already revealed");
   if (cost && !learning.spendCoins(cost)) return toast(`Not enough coins — full reveal costs ${cost}`);
   wgState.revealed.add(nextWord);
+  wgSaveBoard(); learning.persist();
   wgUpdateHeader();
   wgUpdateMission();
   const answer = wgState.puzzleModel.answers?.find(item=>item.word===nextWord),presentation=FinLitPuzzleBank.answerPresentation?.(answer||{word:nextWord,category:nextWord===wgState.puzzleModel.anchorWord?"financial":"support"});
@@ -1300,15 +1331,14 @@ wgWheelElement.addEventListener("click", event => {
   const button = event.target.closest(".letter");
   if (!button || event.detail !== 0) return;
   wgAddLetter(button);
-  const word = wgSelectedWord();
-  if (wgCanSubmitTapWord(word)) wgSubmitWord();
+  wgScheduleTapEvaluation();
 });
 wgWheelElement.addEventListener("keydown", event => {
   const button = event.target.closest(".letter"), buttons = $$("#wgWheel .letter");
   if (event.key === "Escape") { event.preventDefault(); const hadSelection = wgState.selected.length > 0; wgClearSelection(); if (hadSelection) wgAudio.cancel(); return; }
-  if (event.key === "Backspace" && wgState.selected.length) { event.preventDefault(); wgState.selected.pop(); wgUpdateSelection(); return; }
+  if (event.key === "Backspace" && wgState.selected.length) { event.preventDefault(); wgState.selected.pop(); wgUpdateSelection(); wgScheduleTapEvaluation(); return; }
   if (event.key === "Enter" && wgState.selected.length) { event.preventDefault(); wgSubmitWord(); return; }
-  if (button && event.key === " " && wgState.selected.at(-1) === button.dataset.tileId && wgState.words.includes(wgSelectedWord())) { event.preventDefault(); wgSubmitWord(); return; }
+  if (button && event.key === " " && wgState.selected.at(-1) === button.dataset.tileId && FinLitWheelInteraction.shouldEvaluateTap(wgSelectedWord())) { event.preventDefault(); wgSubmitWord(); return; }
   if (!button || !["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key)) return;
   event.preventDefault();
   const current = wgState.wheelTiles.findIndex(tile => tile.id === button.dataset.tileId);

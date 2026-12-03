@@ -110,7 +110,10 @@ test("a bonus word awards zero coins and zero XP and has no reward path, while r
   const app=read("word-game-app.js");
   const branch=app.slice(app.indexOf('if (result.status === "bonus") {'),app.indexOf('if (result.status === "bonus") {')+420);
   assert.match(branch,/wgState\.foundBonus\.add\(word\)/);
-  assert.ok(!/answerReward|learning\.|\.coins|\.xp|persist|wgState\.found\.add|wgFoundWord|recordPuzzleSolved|puzzleHistory/.test(branch.split("return toast")[0]+"return toast"),"the bonus branch grants nothing and saves nothing");
+  // BUG-002 (2026-12-03): the only thing the bonus branch may save is the in-progress board, so the found bonus word survives a reload.
+  assert.match(branch,/wgState\.foundBonus\.add\(word\);\n\s*wgSaveBoard\(\); learning\.persist\(\);/);
+  const withoutBoardSave=branch.replace("wgSaveBoard(); learning.persist();","");
+  assert.ok(!/answerReward|learning\.|\.coins|\.xp|persist|wgState\.found\.add|wgFoundWord|recordPuzzleSolved|puzzleHistory/.test(withoutBoardSave.split("return toast")[0]+"return toast"),"the bonus branch grants nothing and saves nothing but the board");
 });
 
 test("bonus words never affect completion: completion counts only the required words",()=>{
@@ -124,7 +127,7 @@ test("bonus words never affect completion: completion counts only the required w
 test("the shared validation is used everywhere the game classifies a word, and nothing else changed",()=>{
   const app=read("word-game-app.js");
   assert.match(app,/classifyWord\(word, wgState\.words, wgState\.found, wgWordOptions\(\)\)/);
-  assert.match(app,/canSubmitTapWord\(word, wgState\.words, wgState\.found, wgWordOptions\(\)\)/);
-  assert.match(app,/shouldSubmitOnRetap\(retappedLast, word, wgState\.words, wgState\.found, wgWordOptions\(\)\)/);
+  // BUG-001 (2026-12-03): tapped words no longer consult the answers before they are checked; they all wait the same pause.
+  assert.ok(!app.includes("canSubmitTapWord(")&&!app.includes("shouldSubmitOnRetap(")&&!app.includes("isDeferredTarget("));
   assert.match(app,/wheelLetters: wgState\.puzzleModel \? wgState\.puzzleModel\.letters : \[\]/,"it uses the current wheel's tiles");
 });
