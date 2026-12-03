@@ -161,11 +161,11 @@ test("already-completed words are never rewarded twice, for every answer in all 
   });
 });
 
-test("the runtime wires the confirm tap, the pending hint, the mode marker, and the composition status",()=>{
+test("the runtime wires the confirm tap, the mode marker, and the composition status (the pending hint was removed for BUG-001)",()=>{
   const source=fs.readFileSync(path.join(ROOT,"word-game-app.js"),"utf8");
   assert.match(source,/wgRetapLast = Boolean\(startTile\) && Boolean\(lastId\) && startTile\.id === lastId/);
-  assert.match(source,/FinLitWheelInteraction\.shouldSubmitOnRetap\(retappedLast, word, wgState\.words, wgState\.found, wgWordOptions\(\)\)/);   // wgWordOptions (the wheel and found bonus words) was added with the global DUE bonus word
-  assert.match(source,/tap the last letter again to submit/);
+  assert.match(source,/else if \(retappedLast && !touchedLetters && FinLitWheelInteraction\.shouldEvaluateTap\(wgSelectedWord\(\)\)\) wgSubmitWord\(\);/,"the confirm tap submits any tapped word");
+  assert.doesNotMatch(source,/tap the last letter again to submit/,"BUG-001: no text that reveals a longer answer");
   assert.match(source,/document\.documentElement\.dataset\.finlitPuzzleMode = WG_V3_ENABLED \? "v3" : "legacy";/);
   assert.match(source,/validateComposition\(puzzle, FinLitGameEngine\)/);
   assert.match(source,/finlitComposition/);

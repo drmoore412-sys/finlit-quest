@@ -286,8 +286,8 @@ test("the completion panel exposes the announcement, skip, mute, and an accessib
   assert.match(read("word-game.css"),/@media\(max-height:640px\)[\s\S]*\.wg-celebrate-controls\{order:4[^}]*\}[\s\S]*\.wg-complete-volume\{order:4\}/,"on very short screens the volume row stays beside the Sound controls instead of moving above the title");
 });
 
-test("while dragging, the wheel never tells the player to tap the last letter; lifting off the last letter submits",()=>{
+test("the wheel never tells the player to tap the last letter; lifting off the last letter submits",()=>{
   const app=read("word-game-app.js");
-  assert.match(app,/const deferred = !wgPointerDown && FinLitWheelInteraction\.isDeferredTarget\(/,"the retap hint is for tapped words only");
+  assert.doesNotMatch(app,/tap the last letter again/,"BUG-001: the retap hint is gone for taps and drags alike");
   assert.match(app,/const shouldSubmit = wgState\.selected\.length > 1 && wgGestureLetters > 1/,"a drag of two or more letters submits on pointer-up");
 });
